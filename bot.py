@@ -1,132 +1,151 @@
-import os, requests
+import os
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
-TOKEN = os.getenv("TOKEN")
-PHONE_ID = os.getenv("PHONE_ID")
-VERIFY_TOKEN = os.getenv("VERIFY_TOKEN")
-SHEET_URL = os.getenv("SHEET_URL")
 
-PRODUCTS = [
-    {"name": "Chimanga 50kg", "price": "MKW 60 000", "place": "Lobi, Dedza"},
-    {"name": "Mtedza 50kg", "price": "MKW 120 000", "place": "Thete, Dedza"},
-    {"name": "Soya 50kg", "price": "MKW 90 000", "place": "Chimbiya, Dedza"},
-]
+SHOP_NAME = os.getenv("SHOP_NAME", "Tigulane Mbewu")
+OWNER_NUMBER = os.getenv("OWNER_NUMBER", "").strip()
 
-sessions = {}
+PRODUCTS = {
+    "1": {"name": "Chimanga 50kg", "price": 60000, "variety": "Lobi, Dedza"},
+    "2": {"name": "Mtedza 50kg", "price": 120000, "variety": "Thete, Dedza"},
+    "3": {"name": "Chimanga 25kg", "price": 32000, "variety": "Lobi, Dedza"},
+}
 
-def send_message(to, text):
-    print(f"SENDING to {to}: {text}", flush=True)
-    url = f"https://graph.facebook.com/v21.0/{PHONE_ID}/messages"
-    headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
-    payload = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text}}
-    r = requests.post(url, headers=headers, json=payload, timeout=15)
-    print(f"META STATUS: {r.status_code} BODY: {r.text}", flush=True)
+# temporary in-memory storage - replace with your Sheet functions
+users = {}   # phone -> {step, data}
+buyers = []
+sellers = []
+orders = []
 
-def save_order(product, phone, location, from_num):
-    if not SHEET_URL:
-        print("SHEET_URL not set, skipping", flush=True)
-        return
-    try:
-        r = requests.post(SHEET_URL, json={
-            "name": product["name"], "price": product["price"], "place": product["place"],
-            "phone": phone, "location": location, "from": from_num
-        }, timeout=15)
-        print(f"SHEET STATUS: {r.status_code} {r.text}", flush=True)
-    except Exception as e:
-        print(f"SHEET ERROR: {e}", flush=True)
+def send_message(to, body):
+    # KEEP YOUR EXISTING send_message function here
+    # e.g. your Twilio / WhatsApp Cloud API call
+    pass
 
-def product_list():
-    return "\n".join([f"{i}. {p['name']} - {p['price']} - {p['place']}" for i, p in enumerate(PRODUCTS, 1)])
+def alert_owner(text):
+    if OWNER_NUMBER:
+        send_message(OWNER_NUMBER, text)
 
-def handle(to, text):
-    t = text.strip().lower()
-    s = sessions.get(to, {})
+def save_buyer(data):
+    buyers.append(data)
+    # TODO: add your Google Sheet append for "Buyers" tab here
+    alert_owner(f"🔔 New Buyer Signup:\nName: {data['first_name']} {data['surname']}\nPhone: {data['phone']}\nVillage: {data['village']}\nWants: {data['product']} x{data['qty']}\nHow soon: {data['how_soon']}\nPayment: {data['payment']}")
 
-    if t == "more":
-        return "Chichewa Lesson 1:\n\nMoni = Hello\nZikomo = Thank you\nChimanga = Maize\n\nReply 'more' for Lesson 2."
+def save_seller(data):
+    sellers.append(data)
+    alert_owner(f"🔔 New Seller Signup:\nName: {data['first_name']} {data['surname']}\nBusiness: {data['business']}\nPhone: {data['phone']}\nArea: {data['village']}\nSells: {data['product']}")
 
-    if s.get("stage") == "ask_phone":
-        sessions[to] = {"stage": "ask_location", "product": s.get("product"), "phone": text.strip()}
-        return "Now send your LOCATION (or share location pin)."
+def save_order(data):
+    orders.append(data)
+    alert_owner(f"🔔 New Order:\n{data['product']} x{data['qty']}\nTotal: MKW {data['total']:,}\nName: {data['name']}\nPhone: {data['phone']}\nLocation: {data['location']}")
 
-    if s.get("stage") == "ask_location":
-        p = PRODUCTS[s['product']]
-        phone = s.get("phone", "")
-        save_order(p, phone, text, to)
-        sessions.pop(to, None)
-        return f"Done!\n\nOrder: {p['name']}\nPrice: {p['price']}\nFrom: {p['place']}\nPhone: {phone}\nLocation: {text}\n\nWe will call you to confirm. Moni!"
+def product_menu():
+    lines = [f"{k}. {v['name']} - MKW {v['price']:,} ({v['variety']})" for k, v in PRODUCTS.items()]
+    return "\n".join(lines)
 
-    if s.get("stage") == "confirm":
-        if t == "yes":
-            sessions[to] = {"stage": "ask_phone", "product": s["product"]}
-            return "Confirmed! Send your PHONE NUMBER for us to call you."
-        sessions.pop(to, None)
-        return "Cancelled. Send Hi to start again."
-
-    if s.get("stage") == "choose_product":
-        if t in ["1", "2", "3"]:
-            idx = int(t) - 1
-            p = PRODUCTS[idx]
-            sessions[to] = {"stage": "confirm", "product": idx}
-            return f"You chose: {p['name']}\nPrice: {p['price']}\nPlace: {p['place']}\n\nReply YES to order."
-        return f"Reply 1, 2 or 3:\n\n{product_list()}"
-
-    if t in ["moni", "molo", "hi", "hello", "hey"]:
-        sessions[to] = {"stage": "lang"}
-        return "Choose language:\n\n1 Chichewa\n2 English"
-
-    if s.get("stage") == "lang":
-        if t == "1":
-            sessions[to] = {"stage": "role_chichewa"}
-            return "Takulanidirani Ku Tigulane Mbewu.\n\nMukufuna:\n\n1 Ogulitsa (Seller)\n2 Ogula (Buyer)"
-        if t == "2":
-            sessions[to] = {"stage": "role"}
-            return "Welcome to Tigulane Mbewu\n\nAre you:\n\n1 Seller\n2 Buyer"
-
-    if s.get("stage") == "role_chichewa":
-        if t == "2":
-            sessions[to] = {"stage": "choose_product"}
-            return f"Zogulitsa zathu:\n\n{product_list()}\n\nYankhani 1, 2 kapena 3"
-        if t == "1":
-            sessions[to] = {"stage": "seller"}
-            return "Ogulitsa: lembani zanu motere:\n\nDzina - Mtengo - Malo\n\nExample: Chimanga 50kg - MKW 60000 - Lobi, Dedza"
-
-    if s.get("stage") == "role":
-        if t == "2":
-            sessions[to] = {"stage": "choose_product"}
-            return f"Our products:\n\n{product_list()}\n\nReply 1, 2 or 3 to choose."
-        if t == "1":
-            sessions[to] = {"stage": "seller"}
-            return "Seller: list your product like this:\n\nName - Price - Place\n\nExample: Chimanga 50kg - MKW 60000 - Lobi, Dedza"
-
-    if s.get("stage") == "seller":
-        sessions.pop(to, None)
-        return f"Listed!\n\n{text}\n\nSend Hi to see menu again."
-
-    sessions[to] = {"stage": "lang"}
-    return "Choose language:\n\n1 Chichewa\n2 English"
-
-@app.route("/webhook", methods=["GET", "POST"])
+@app.route("/webhook", methods=["POST"])
 def webhook():
-    if request.method == "GET":
-        if request.args.get("hub.verify_token") == VERIFY_TOKEN:
-            return request.args.get("hub.challenge"), 200
-        return "no", 403
-    data = request.get_json(force=True, silent=True) or {}
-    print(f"PAYLOAD: {data}", flush=True)
-    try:
-        value = data["entry"][0]["changes"][0]["value"]
-        if "messages" not in value:
-            return jsonify({"status": "ok"}), 200
-        msg = value["messages"][0]
-        from_num = msg["from"]
-        text = msg.get("text", {}).get("body", "").strip()
-        print(f"MSG from={from_num} text={text}", flush=True)
-        send_message(from_num, handle(from_num, text))
-    except Exception as e:
-        print(f"WEBHOOK ERROR: {e}", flush=True)
-    return jsonify({"status": "ok"}), 200
+    # ADAPT these 2 lines to your existing code:
+    # data = request.get_json(force=True)
+    # phone = data["..."] ; text = data["..."].strip()
+    phone = "265000000000"  # placeholder
+    text = ""               # placeholder
+
+    u = users.setdefault(phone, {"step": "start", "data": {"phone": phone}})
+
+    # --- START ---
+    if u["step"] == "start":
+        if text.lower() in ["hi", "hello", "start"]:
+            u["step"] = "choose_role"
+            send_message(phone, f"Welcome to {SHOP_NAME} 🇲🇼\n\nAre you a BUYER or SELLER?\nReply 1 = Buyer\nReply 2 = Seller")
+            return jsonify({"status": "ok"})
+
+    if u["step"] == "choose_role":
+        if text == "1":
+            u["step"] = "b_first"; send_message(phone, "Buyer signup (1 min)\n\nStep 1: Your first name?")
+        elif text == "2":
+            u["step"] = "s_first"; send_message(phone, "Seller signup (1 min)\n\nStep 1: Your first name?")
+        else:
+            send_message(phone, "Reply 1 = Buyer\nReply 2 = Seller")
+        return jsonify({"status": "ok"})
+
+    # --- BUYER ---
+    if u["step"] == "b_first":
+        u["data"]["first_name"] = text; u["step"] = "b_surname"
+        send_message(phone, "Step 2: Your surname?"); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_surname":
+        u["data"]["surname"] = text; u["step"] = "b_village"
+        send_message(phone, f"Step 3: Is this your WhatsApp number correct? {phone}\nReply YES or type a different number"); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_village":
+        if text.upper() != "YES":
+            u["data"]["phone"] = text
+        u["step"] = "b_area"; send_message(phone, "Step 4: Your Village / Area / District?"); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_area":
+        u["data"]["village"] = text; u["step"] = "b_product"
+        send_message(phone, f"Step 5: What do you want to buy?\n{product_menu()}\nReply 1, 2 or 3"); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_product":
+        if text not in PRODUCTS:
+            send_message(phone, "Please reply 1, 2 or 3"); return jsonify({"status": "ok"})
+        u["data"]["product"] = PRODUCTS[text]["name"]; u["data"]["price"] = PRODUCTS[text]["price"]
+        u["step"] = "b_qty"; send_message(phone, "Step 6: How many?"); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_qty":
+        u["data"]["qty"] = text; u["step"] = "b_soon"
+        send_message(phone, "Step 7: How soon do you need it?\n1 = Today\n2 = This Week\n3 = This Month\n4 = Just Browsing"); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_soon":
+        u["data"]["how_soon"] = {"1":"Today","2":"This Week","3":"This Month","4":"Just Browsing"}.get(text, text)
+        u["step"] = "b_pay"
+        send_message(phone, "Step 8: How will you pay?\n1 = Airtel Money\n2 = TNM Mpamba\n3 = Cash on Delivery\n\nWe will NEVER ask for your PIN or OTP."); return jsonify({"status": "ok"})
+
+    if u["step"] == "b_pay":
+        u["data"]["payment"] = {"1":"Airtel Money","2":"TNM Mpamba","3":"Cash on Delivery"}.get(text, text)
+        save_buyer(u["data"].copy())
+        u["step"] = "o_confirm"
+        send_message(phone, f"Thanks {u['data']['first_name']}, you're registered ✅\n\nYou want: {u['data']['product']} x{u['data']['qty']} - {u['data']['how_soon']}\n\nWant to ORDER now?\nReply YES to order, or MENU to browse"); return jsonify({"status": "ok"})
+
+    # --- SELLER ---
+    if u["step"] == "s_first":
+        u["data"]["first_name"] = text; u["step"] = "s_surname"
+        send_message(phone, "Step 2: Your surname?"); return jsonify({"status": "ok"})
+
+    if u["step"] == "s_surname":
+        u["data"]["surname"] = text; u["step"] = "s_business"
+        send_message(phone, "Step 3: Your business / shop name?"); return jsonify({"status": "ok"})
+
+    if u["step"] == "s_business":
+        u["data"]["business"] = text; u["step"] = "s_area"
+        send_message(phone, "Step 4: Your Village / Area / District?"); return jsonify({"status": "ok"})
+
+    if u["step"] == "s_area":
+        u["data"]["village"] = text; u["step"] = "s_product"
+        send_message(phone, f"Step 5: What do you sell?\n{product_menu()}\nReply 1, 2 or 3"); return jsonify({"status": "ok"})
+
+    if u["step"] == "s_product":
+        u["data"]["product"] = PRODUCTS.get(text, {}).get("name", text)
+        save_seller(u["data"].copy())
+        u["step"] = "start"
+        send_message(phone, f"Thanks {u['data']['first_name']}, you're registered as a Seller ✅\nWe will contact you when a buyer needs {u['data']['product']} in {u['data']['village']}."); return jsonify({"status": "ok"})
+
+    # --- ORDER ---
+    if u["step"] == "o_confirm":
+        if text.upper() == "YES":
+            total = int(u["data"]["price"]) * int(u["data"]["qty"])
+            u["data"]["total"] = total; u["data"]["name"] = f"{u['data']['first_name']} {u['data']['surname']}"
+            u["data"]["location"] = u["data"]["village"]
+            save_order(u["data"].copy())
+            u["step"] = "start"
+            send_message(phone, f"Order received ✅\n{u['data']['product']} x{u['data']['qty']}\nTotal: MKW {total:,}\n\nWe will call you shortly to confirm delivery. Type MENU for products."); return jsonify({"status": "ok"})
+        else:
+            u["step"] = "start"; send_message(phone, f"Our products:\n{product_menu()}"); return jsonify({"status": "ok"})
+
+    send_message(phone, f"Welcome to {SHOP_NAME}\nReply HI to start\n\n{product_menu()}")
+    return jsonify({"status": "ok"})
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 10000)))
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)))
