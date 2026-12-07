@@ -1,7 +1,7 @@
 import os
 import requests
 from flask import Flask, request, jsonify
-
+app = Flask(__name__)
 TOKEN = os.environ.get("TOKEN")
 PHONE_ID = os.environ.get("PHONE_ID")
 VERIFY_TOKEN = os.environ.get("VERIFY_TOKEN", "tigulitsane123")
