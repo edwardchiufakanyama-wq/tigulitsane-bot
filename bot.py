@@ -5,6 +5,7 @@ app = Flask(__name__)
 TOKEN = os.getenv("TOKEN")
 PHONE_ID = os.getenv("PHONE_ID")
 VERIFY_TOKEN = os.getenv("VERIFY_TOKEN")
+SHEET_URL = os.getenv("SHEET_URL")
 
 PRODUCTS = [
     {"name": "Chimanga 50kg", "price": "MKW 60 000", "place": "Lobi, Dedza"},
@@ -21,6 +22,19 @@ def send_message(to, text):
     payload = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text}}
     r = requests.post(url, headers=headers, json=payload, timeout=15)
     print(f"META STATUS: {r.status_code} BODY: {r.text}", flush=True)
+
+def save_order(product, phone, location, from_num):
+    if not SHEET_URL:
+        print("SHEET_URL not set, skipping", flush=True)
+        return
+    try:
+        r = requests.post(SHEET_URL, json={
+            "name": product["name"], "price": product["price"], "place": product["place"],
+            "phone": phone, "location": location, "from": from_num
+        }, timeout=15)
+        print(f"SHEET STATUS: {r.status_code} {r.text}", flush=True)
+    except Exception as e:
+        print(f"SHEET ERROR: {e}", flush=True)
 
 def product_list():
     return "\n".join([f"{i}. {p['name']} - {p['price']} - {p['place']}" for i, p in enumerate(PRODUCTS, 1)])
@@ -39,6 +53,7 @@ def handle(to, text):
     if s.get("stage") == "ask_location":
         p = PRODUCTS[s['product']]
         phone = s.get("phone", "")
+        save_order(p, phone, text, to)
         sessions.pop(to, None)
         return f"Done!\n\nOrder: {p['name']}\nPrice: {p['price']}\nFrom: {p['place']}\nPhone: {phone}\nLocation: {text}\n\nWe will call you to confirm. Moni!"
 
