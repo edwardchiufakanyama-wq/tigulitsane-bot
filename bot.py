@@ -115,8 +115,11 @@ def webhook():
         return "no", 403
     data = request.get_json(force=True, silent=True) or {}
     print(f"PAYLOAD: {data}", flush=True)
-    try:
-        msg = data["entry"][0]["changes"][0]["value"]["messages"][0]
+        try:
+        value = data["entry"][0]["changes"][0]["value"]
+        if "messages" not in value:
+            return jsonify({"status": "ok"}), 200
+        msg = value["messages"][0]
         from_num = msg["from"]
         text = msg.get("text", {}).get("body", "").strip()
         print(f"MSG from={from_num} text={text}", flush=True)
