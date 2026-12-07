@@ -1,119 +1,107 @@
-import os
-import requests
+import os, requests
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
+TOKEN = os.getenv("TOKEN")
+PHONE_ID = os.getenv("PHONE_ID")
+VERIFY_TOKEN = os.getenv("VERIFY_TOKEN")
 
-VERIFY_TOKEN = os.getenv("VERIFY_TOKEN", "ilgulane123")
-TOKEN = os.getenv("WHATSAPP_TOKEN") or os.getenv("META_TOKEN") or os.getenv("TOKEN")
-PHONE_NUMBER_ID = os.getenv("PHONE_NUMBER_ID")
-SHEET_URL = os.getenv("SHEET_URL", "")
-
-GRAPH_URL = f"https://graph.facebook.com/v21.0/{PHONE_NUMBER_ID}/messages"
+PRODUCTS = [
+    {"name": "Chimanga 50kg", "price": "MKW 60 000", "place": "Lobi, Dedza"},
+    {"name": "Mtedza 50kg", "price": "MKW 120 000", "place": "Thete, Dedza"},
+    {"name": "Soya 50kg", "price": "MKW 90 000", "place": "Chimbiya, Dedza"},
+]
 
 sessions = {}
 
-PRODUCTS = [
-    {"name": "Chimanga 50kg", "price": "MKW 60 000", "variety": "Lobi, Dedza"},
-    {"name": "Mtedza 50kg", "price": "MKW 120 000", "variety": "Thete, Dedza"},
-]
-
 def send_message(to, text):
-    if not TOKEN or not PHONE_NUMBER_ID:
-        print("Missing WHATSAPP_TOKEN or PHONE_NUMBER_ID", flush=True)
-        return
-    r = requests.post(GRAPH_URL, json={
-        "messaging_product": "whatsapp",
-        "to": to,
-        "type": "text",
-        "text": {"body": text}
-    }, headers={"Authorization": f"Bearer {TOKEN}"}, timeout=15)
-    print(f"WA SEND {r.status_code}", flush=True)
+    print(f"SENDING to {to}: {text}", flush=True)
+    url = f"https://graph.facebook.com/v21.0/{PHONE_ID}/messages"
+    headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+    payload = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": text}}
+    r = requests.post(url, headers=headers, json=payload, timeout=15)
+    print(f"META STATUS: {r.status_code} BODY: {r.text}", flush=True)
 
-def save_order(data):
-    if not SHEET_URL:
-        print("SHEET ERROR: SHEET_URL not set", flush=True)
-        return
-    try:
-        r = requests.post(SHEET_URL, json=data, timeout=20)
-        print(f"SHEET STATUS: {r.status_code}", flush=True)
-    except Exception as e:
-        print(f"SHEET ERROR: {e}", flush=True)
+def product_list():
+    return "\n".join([f"{i}. {p['name']} - {p['price']} - {p['place']}" for i, p in enumerate(PRODUCTS, 1)])
 
-def menu_text():
-    lines = ["Welcome to Ilgulane Mbewu! 🌽", "Choose a product:"]
-    for i, p in enumerate(PRODUCTS, 1):
-        lines.append(f"{i}. {p['name']} - {p['price']}")
-    lines.append("Reply with the number.")
-    return "\n".join(lines)
-
-def handle(from_num, text):
-    s = sessions.setdefault(from_num, {"step": "menu"})
+def handle(to, text):
     t = text.strip().lower()
+    s = sessions.get(to, {})
 
-    if t in ["hi", "hello", "chabwino", "menu", "start"]:
-        s["step"] = "menu"
-        return menu_text()
+    if t == "more":
+        return "Chichewa Lesson 1:\n\nMoni = Hello\nZikomo = Thank you\nChimanga = Maize\n\nReply 'more' for Lesson 2."
 
-    if s["step"] == "menu":
-        if t in ["1", "2"]:
-            p = PRODUCTS[int(t) - 1]
-            s["product"] = p
-            s["step"] = "confirm"
-            return f"You chose: {p['name']} - {p['price']}\n\nReply YES to confirm, or MENU to go back."
-        return "Please reply 1 or 2.\n\n" + menu_text()
+    if s.get("stage") == "ask_phone":
+        sessions[to] = {"stage": "ask_location", "product": s.get("product"), "phone": text.strip()}
+        return "Now send your LOCATION (or share location pin)."
 
-    if s["step"] == "confirm":
+    if s.get("stage") == "ask_location":
+        p = PRODUCTS[s['product']]
+        phone = s.get("phone", "")
+        sessions.pop(to, None)
+        return f"Done!\n\nOrder: {p['name']}\nPrice: {p['price']}\nFrom: {p['place']}\nPhone: {phone}\nLocation: {text}\n\nWe will call you to confirm. Moni!"
+
+    if s.get("stage") == "confirm":
         if t == "yes":
-            s["step"] = "phone"
-            return "Confirmed! ✅\n\nWhat is your phone number?"
-        if t == "menu":
-            s["step"] = "menu"
-            return menu_text()
-        return "Reply YES to confirm or MENU to go back."
+            sessions[to] = {"stage": "ask_phone", "product": s["product"]}
+            return "Confirmed! Send your PHONE NUMBER for us to call you."
+        sessions.pop(to, None)
+        return "Cancelled. Send Hi to start again."
 
-    if s["step"] == "phone":
-        s["phone"] = text.strip()
-        s["step"] = "location"
-        return "Got it. What is your location / village?"
+    if s.get("stage") == "choose_product":
+        if t in ["1", "2", "3"]:
+            idx = int(t) - 1
+            p = PRODUCTS[idx]
+            sessions[to] = {"stage": "confirm", "product": idx}
+            return f"You chose: {p['name']}\nPrice: {p['price']}\nPlace: {p['place']}\n\nReply YES to order."
+        return f"Reply 1, 2 or 3:\n\n{product_list()}"
 
-    if s["step"] == "location":
-        s["location"] = text.strip()
-        p = s["product"]
-        save_order({
-            "product": p["name"],
-            "price": p["price"],
-            "variety": p["variety"],
-            "phone": s.get("phone", ""),
-            "location": s["location"],
-            "from": from_num
-        })
-        sessions[from_num] = {"step": "menu"}
-        return f"Done! ✅\n\nOrder: {p['name']}\nPrice: {p['price']}\nPhone: {s.get('phone','')}\nLocation: {s['location']}\n\nWe will contact you soon. Reply HI for a new order."
+    if t in ["moni", "molo", "hi", "hello", "hey"]:
+        sessions[to] = {"stage": "lang"}
+        return "Choose language:\n\n1 Chichewa\n2 English"
 
-    s["step"] = "menu"
-    return menu_text()
+    if s.get("stage") == "lang":
+        if t == "1":
+            sessions[to] = {"stage": "role_chichewa"}
+            return "Takulanidirani Ku Tigulane Mbewu.\n\nMukufuna:\n\n1 Ogulitsa (Seller)\n2 Ogula (Buyer)"
+        if t == "2":
+            sessions[to] = {"stage": "role"}
+            return "Welcome to Tigulane Mbewu\n\nAre you:\n\n1 Seller\n2 Buyer"
 
-@app.route("/")
-def home():
-    return "Ilgulane Mbewu bot is running", 200
+    if s.get("stage") == "role_chichewa":
+        if t == "2":
+            sessions[to] = {"stage": "choose_product"}
+            return f"Zogulitsa zathu:\n\n{product_list()}\n\nYankhani 1, 2 kapena 3"
+        if t == "1":
+            sessions[to] = {"stage": "seller"}
+            return "Ogulitsa: lembani zanu motere:\n\nDzina - Mtengo - Malo\n\nExample: Chimanga 50kg - MKW 60000 - Lobi, Dedza"
+
+    if s.get("stage") == "role":
+        if t == "2":
+            sessions[to] = {"stage": "choose_product"}
+            return f"Our products:\n\n{product_list()}\n\nReply 1, 2 or 3 to choose."
+        if t == "1":
+            sessions[to] = {"stage": "seller"}
+            return "Seller: list your product like this:\n\nName - Price - Place\n\nExample: Chimanga 50kg - MKW 60000 - Lobi, Dedza"
+
+    if s.get("stage") == "seller":
+        sessions.pop(to, None)
+        return f"Listed!\n\n{text}\n\nSend Hi to see menu again."
+
+    sessions[to] = {"stage": "lang"}
+    return "Choose language:\n\n1 Chichewa\n2 English"
 
 @app.route("/webhook", methods=["GET", "POST"])
 def webhook():
     if request.method == "GET":
-        mode = request.args.get("hub.mode")
-        token = request.args.get("hub.verify_token")
-        challenge = request.args.get("hub.challenge")
-        if mode == "subscribe" and token == VERIFY_TOKEN:
-            return challenge, 200
-        return "Forbidden", 403
-
-    data = request.get_json(force=True)
+        if request.args.get("hub.verify_token") == VERIFY_TOKEN:
+            return request.args.get("hub.challenge"), 200
+        return "no", 403
+    data = request.get_json(force=True, silent=True) or {}
+    print(f"PAYLOAD: {data}", flush=True)
     try:
-        value = data["entry"][0]["changes"][0]["value"]
-        if "messages" not in value:
-            return jsonify({"status": "ok"}), 200
-        msg = value["messages"][0]
+        msg = data["entry"][0]["changes"][0]["value"]["messages"][0]
         from_num = msg["from"]
         text = msg.get("text", {}).get("body", "").strip()
         print(f"MSG from={from_num} text={text}", flush=True)
@@ -123,4 +111,4 @@ def webhook():
     return jsonify({"status": "ok"}), 200
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)))
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 10000)))
