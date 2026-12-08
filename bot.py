@@ -212,11 +212,14 @@ def handle(to, text):
         return "Step 7: Nambala ya Airtel Money yomwe munalipira?" if lang == "ch" else "Step 7: Airtel Money number you paid from?"
 
     if stage == "s_fee_confirm":
-        d["fee_number"] = text.strip()
+        digits = re.sub(r"\D", "", text or "")
+        if len(digits) < 9 or len(digits) > 12:
+            return "Nambala ya Airtel Money si yolondola. Lembani nambala yonse, mwachitsanzo: 0991234567" if lang == "ch" else "Invalid Airtel Money number. Type full number, example: 0991234567"
+        d["fee_number"] = digits
         d["phone"] = d.get("phone", to)
         registered[to] = {"role": "seller", "data": d.copy()}
         save_to_sheet({"type": "seller", **d})
-        alert_owner(f"🔔 New Seller Signup (FEE PAID MKW {SELLER_FEE}):\n{d.get('first_name','')} {d.get('surname','')}\nBusiness: {d.get('business','')}\nPhone: {d.get('phone', to)}\nArea: {d.get('village','')}\nSells: {d.get('product','')} - {d.get('price','')} - Qty: {d.get('qty_avail','')}\nFee payer: {d.get('fee_payer','')} - {d.get('fee_number','')}")
+        alert_owner(f"🔔 NEW SELLER PAID MKW {SELLER_FEE} ✅\nName: {d.get('first_name','')} {d.get('surname','')}\nBusiness: {d.get('business','')}\nPhone: {d.get('phone', to)}\nArea: {d.get('village','')}\nProduct: {d.get('product','')} - {d.get('price','')} - Qty: {d.get('qty_avail','')}\nAirtel: {d.get('fee_payer','')} - {digits}")
         sessions[to] = {"stage": "repeat", "data": d}
         return f"Zikomo {d['first_name']}, mwalembetsedwa ngati Ogulitsa✅\nKatundu Wanu: {d['product']} - {d.get('price','')} - Matumba {d.get('qty_avail','')} akupezeka tsopano pa list.\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d['first_name']}, you're registered as a Seller ✅\nYour product: {d['product']} - {d.get('price','')} - {d.get('qty_avail','')} bags is now on the list.\n\n{repeat_menu(lang)}"
 
