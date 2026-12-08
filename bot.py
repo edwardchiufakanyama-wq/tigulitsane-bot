@@ -69,7 +69,7 @@ def check_registered(phone):
     return None
 
 def product_list():
-    return "\n".join([f"{i}. {p['name']} - {p['price']} - {p['place']}" for i, p in enumerate(PRODUCTS, 1)])
+    return "\n".join([f"{i}. {p['name']} - {p['price']} - {p['place']}" + (f" - {p['qty_avail']} available" if p.get("qty_avail") else "") for i, p in enumerate(PRODUCTS, 1)])
 
 def repeat_menu(lang):
     return "Sindikizani 1 kuti muguleso (order again)\nSindikizani 2 ngati mwamaliza (end)" if lang == "ch" else "Type 1 to order again\nType 2 to end"
@@ -187,8 +187,19 @@ def handle(to, text):
         PRODUCTS[idx]["price_num"] = price_num
         PRODUCTS[idx]["price"] = f"MKW {price_num:,}"
         d["price"] = PRODUCTS[idx]["price"]
+        sessions[to] = {"stage": "s_qty", "data": d}
+        return "Step 5c: Matumba angati muli nawo?\n\nLembani nambala yokha, mwachitsanzo: 5" if lang == "ch" else "Step 5c: How many bags do you have available?\n\nType numbers only, example: 5"
+
+    if stage == "s_qty":
+        nums = re.findall(r"\d+", text or "")
+        if not nums:
+            return "Chonde lembani kuchuluka, mwachitsanzo: 5" if lang == "ch" else "Please type quantity, example: 5"
+        qty_avail = int("".join(nums))
+        idx = d["product_idx"]
+        PRODUCTS[idx]["qty_avail"] = qty_avail
+        d["qty_avail"] = qty_avail
         sessions[to] = {"stage": "s_fee", "data": d}
-        return f"Zikomo! {d['product']} - MKW {price_num:,}\n\nMusanayambe kugulitsa, Mukuyenera kulipira ndalama yolembetsela yokwana MKW {SELLER_FEE:,} kudzera pa Airtel Money.\n\n1 Ndinalipira kale (I have paid)\n2 Sindinalipire (Not yet)" if lang == "ch" else f"Thanks! {d['product']} - MKW {price_num:,}\n\nBefore approval as a Seller, you need to pay a subscription fee of MKW {SELLER_FEE:,} via Airtel Money.\n\n1 I have paid\n2 Not yet"
+        return f"Zikomo! {d['product']} - {d.get('price','')} - Matumba {qty_avail}\n\nMusanayambe kugulitsa, Mukuyenera kulipira ndalama yolembetsela yokwana MKW {SELLER_FEE:,} kudzera pa Airtel Money.\n\n1 Ndinalipira kale (I have paid)\n2 Sindinalipire (Not yet)" if lang == "ch" else f"Thanks! {d['product']} - {d.get('price','')} - {qty_avail} bags available\n\nBefore approval as a Seller, you need to pay a subscription fee of MKW {SELLER_FEE:,} via Airtel Money.\n\n1 I have paid\n2 Not yet"
 
     if stage == "s_fee":
         if t != "1":
@@ -205,9 +216,9 @@ def handle(to, text):
         d["phone"] = d.get("phone", to)
         registered[to] = {"role": "seller", "data": d.copy()}
         save_to_sheet({"type": "seller", **d})
-        alert_owner(f"🔔 New Seller Signup (FEE PAID MKW {SELLER_FEE}):\n{d.get('first_name','')} {d.get('surname','')}\nBusiness: {d.get('business','')}\nPhone: {d.get('phone', to)}\nArea: {d.get('village','')}\nSells: {d.get('product','')} - {d.get('price','')}\nFee payer: {d.get('fee_payer','')} - {d.get('fee_number','')}")
+        alert_owner(f"🔔 New Seller Signup (FEE PAID MKW {SELLER_FEE}):\n{d.get('first_name','')} {d.get('surname','')}\nBusiness: {d.get('business','')}\nPhone: {d.get('phone', to)}\nArea: {d.get('village','')}\nSells: {d.get('product','')} - {d.get('price','')} - Qty: {d.get('qty_avail','')}\nFee payer: {d.get('fee_payer','')} - {d.get('fee_number','')}")
         sessions[to] = {"stage": "repeat", "data": d}
-        return f"Zikomo {d['first_name']}, mwalembetsedwa ngati Ogulitsa✅\nKatundu Wanu: {d['product']} - {d.get('price','')} akupezeka tsopano pa list.\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d['first_name']}, you're registered as a Seller ✅\nYour product: {d['product']} - {d.get('price','')} is now on the list.\n\n{repeat_menu(lang)}"
+        return f"Zikomo {d['first_name']}, mwalembetsedwa ngati Ogulitsa✅\nKatundu Wanu: {d['product']} - {d.get('price','')} - Matumba {d.get('qty_avail','')} akupezeka tsopano pa list.\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d['first_name']}, you're registered as a Seller ✅\nYour product: {d['product']} - {d.get('price','')} - {d.get('qty_avail','')} bags is now on the list.\n\n{repeat_menu(lang)}"
 
     if stage == "b_qty":
         d["qty"] = text.strip(); sessions[to] = {"stage": "b_soon", "data": d}; return W["soon"]
