@@ -87,6 +87,7 @@ def handle(to, text):
         "surname": "Step 2: Dzina lanu lachiwiri?" if lang == "ch" else "Step 2: Your surname?",
         "village": "Step 4: Mudzi / malo / district yanu?" if lang == "ch" else "Step 4: Your Village / Area / District?",
         "product": "Step 5: Mukufuna chani?\n\n" + product_list() + "\n\nYankhani 1, 2 kapena 3" if lang == "ch" else "Step 5: What do you want to buy?\n\n" + product_list() + "\n\nReply 1, 2 or 3",
+        "s_product": "Step 5: Zikomo, lembani dzina la katundu amene mukugulitsa?\n\nMwachitsanzo: Mtedza 25kg" if lang == "ch" else "Step 5: Seller, type the name of the product you sell?\n\nExample: Mtedza 25kg",
         "qty": "Step 6: Matumba angati?" if lang == "ch" else "Step 6: How many?",
         "soon": "Step 7: Mukuwafuna liti?\n\n1 Lero\n2 Sabata ino\n3 Mwezi uno\n4 Ndikungoyang'ana" if lang == "ch" else "Step 7: How soon?\n\n1 Today\n2 This Week\n3 This Month\n4 Just Browsing",
         "pay": "Step 8: Mulipira ndi njira yotani?\n\n1 Airtel Money\n2 TNM Mpamba\n\nSitidzakufunsani PIN kapena OTP yanu." if lang == "ch" else "Step 8: How will you pay?\n\n1 Airtel Money\n2 TNM Mpamba\n\nWe will NEVER ask for your PIN or OTP.",
@@ -121,7 +122,7 @@ def handle(to, text):
                 return W["product"]
             else:
                 sessions[to] = {"stage": "repeat", "data": d}
-                return f"Zikomo {d.get('first_name','')}, muli Ogulitsa ✅\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d.get('first_name','')}, you're a Seller ✅\n\n{repeat_menu(lang)}"
+                return f"Zikomo {d.get('first_name','')}, Ndinu Ogulitsa ✅\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d.get('first_name','')}, you're a Seller ✅\n\n{repeat_menu(lang)}"
         sessions[to] = {"stage": "role", "data": d}
         return W["welcome"]
 
@@ -152,11 +153,18 @@ def handle(to, text):
         d["business"] = text.strip(); sessions[to] = {"stage": "s_area", "data": d}; return W["village"]
 
     if stage in ["b_area", "s_area"]:
-        d["village"] = text.strip(); sessions[to] = {"stage": "b_product" if stage.startswith("b_") else "s_product", "data": d}
-        return W["product"]
+        d["village"] = text.strip()
+        if stage.startswith("b_"):
+            sessions[to] = {"stage": "b_product", "data": d}
+            return W["product"]
+        sessions[to] = {"stage": "s_product", "data": d}
+        return W["s_product"]
 
     if stage in ["b_product", "s_product"]:
-        if t.isdigit() and 1 <= int(t) <= len(PRODUCTS):
+        if stage.startswith("s_") and t in ["end", "menu", "hi", "moni", "start"]:
+            sessions.pop(to, None)
+            return "Zikomo kwambiri! Mukhale ndi Tsiku bwino 👋" if lang == "ch" else "Zikomo! Session ended. Reply HI to start again 👋"
+        if stage.startswith("b_") and t.isdigit() and 1 <= int(t) <= len(PRODUCTS):
             d["product"] = PRODUCTS[int(t)-1]["name"]; d["product_idx"] = int(t)-1
         elif stage.startswith("s_"):
             new_name = text.strip()
