@@ -76,6 +76,7 @@ def check_registered(phone):
         except Exception as e:
             print(f"SHEET CHECK ERROR: {e}", flush=True)
     return None
+
 def get_all_from_sheet(action):
     if not SHEET_URL:
         return []
@@ -91,11 +92,17 @@ def get_all_from_sheet(action):
 def profile_link(phone):
     return f"{BASE_URL}/profile/{phone}" if BASE_URL else f"/profile/{phone}"
 
+def profile_text(to, reg, lang):
+    d = reg["data"]
+    if reg["role"] == "seller":
+        return f"👤 PROFILE YANU - OGULITSA ✅\n\nDzina: {d.get('first_name','')} {d.get('surname','')}\nBizinezi: {d.get('business','-')}\nKatundu: {d.get('product','-')}\nMtengo: {d.get('price','-')}\nMatumba: {d.get('qty_avail','-')}\nMalo: {d.get('village','-')}\nFoni: {d.get('phone', to)}\n\nLink: {profile_link(to)}" if lang == "ch" else f"👤 YOUR PROFILE - SELLER ✅\n\nName: {d.get('first_name','')} {d.get('surname','')}\nBusiness: {d.get('business','-')}\nProduct: {d.get('product','-')}\nPrice: {d.get('price','-')}\nQty: {d.get('qty_avail','-')}\nArea: {d.get('village','-')}\nPhone: {d.get('phone', to)}\n\nLink: {profile_link(to)}"
+    return f"👤 PROFILE YANU - OGANA ✅\n\nDzina: {d.get('first_name','')} {d.get('surname','')}\nMalo: {d.get('village','-')}\nFoni: {d.get('phone', to)}\n\nLink: {profile_link(to)}" if lang == "ch" else f"👤 YOUR PROFILE - BUYER ✅\n\nName: {d.get('first_name','')} {d.get('surname','')}\nArea: {d.get('village','-')}\nPhone: {d.get('phone', to)}\n\nLink: {profile_link(to)}"
+
 def product_list():
     return "\n".join([f"{i}. {p['name']} - {p['price']} - {p['place']}" + (f" - {p['qty_avail']} available" if p.get("qty_avail") else "") for i, p in enumerate(PRODUCTS, 1)])
 
 def repeat_menu(lang):
-    return "Sindikizani 1 kuti muguleso (order again)\nSindikizani 2 ngati mwamaliza (end)" if lang == "ch" else "Type 1 to order again\nType 2 to end"
+    return "1 Kugula\nPROFILE Kuwona mbiri yanu\n2 Kumaliza" if lang == "ch" else "1 Order again\nPROFILE to see your profile\n2 End"
 
 def handle(to, text):
     t = text.strip().lower()
@@ -103,8 +110,15 @@ def handle(to, text):
     d = s.get("data", {})
     lang = d.get("lang", "en")
     stage = s.get("stage")
+
+    if t in ["profile", "my profile", "dashboard", "my details", "mbiri"]:
+        reg = check_registered(to)
+        if not reg:
+            return "Mukusalebe kulembetsedwa. Lembani HI kuti muyambe." if lang == "ch" else "You're not registered yet. Reply HI to start."
+        return profile_text(to, reg, lang)
+
     W = {
-        "welcome": "Takulandirani ku Tigulane Mbewu 🇲🇼\n\nMukufuna:\n\n1 Kugula (Buyer)\n2 Kugulitsa (Seller)" if lang == "ch" else f"Welcome to {SHOP_NAME} 🇲🇼\n\nAre you:\n\n1 Buyer\n2 Seller",
+        "welcome": "Takulandirani ku Tigulane Mbewu 🇲🇼\n\nMukufuna:\n\n1 Kugula (Buyer)\n2 Kugulitsa (Seller)\n\nSindikizani PROFILE kuti muwone mbiri yanu" if lang == "ch" else f"Welcome to {SHOP_NAME} 🇲🇼\n\nAre you:\n\n1 Buyer\n2 Seller\n\nType PROFILE to see your profile",
         "first": "Step 1: Dzina lanu loyamba?" if lang == "ch" else "Step 1: Your first name?",
         "surname": "Step 2: Dzina lanu lachiwiri?" if lang == "ch" else "Step 2: Your surname?",
         "village": "Step 4: Mudzi / malo / district yanu?" if lang == "ch" else "Step 4: Your Village / Area / District?",
@@ -114,7 +128,7 @@ def handle(to, text):
         "soon": "Step 7: Mukuwafuna liti?\n\n1 Lero\n2 Sabata ino\n3 Mwezi uno\n4 Ndikungoyang'ana" if lang == "ch" else "Step 7: How soon?\n\n1 Today\n2 This Week\n3 This Month\n4 Just Browsing",
         "pay": "Step 8: Mulipira ndi njira yotani?\n\n1 Airtel Money\n2 TNM Mpamba\n\nSitidzakufunsani PIN kapena OTP yanu." if lang == "ch" else "Step 8: How will you pay?\n\n1 Airtel Money\n2 TNM Mpamba\n\nWe will NEVER ask for your PIN or OTP.",
     }
-    if t in ["hi", "hello", "moni", "start", "menu", "dashboard", "profile"]:
+    if t in ["hi", "hello", "moni", "start", "menu"]:
         sessions[to] = {"stage": "lang", "data": {"phone": to}}
         return "Choose language / Sankhani chilankhulo:\n\n1 Chichewa\n2 English"
     if stage == "lang":
@@ -125,7 +139,7 @@ def handle(to, text):
             sessions[to] = {"stage": "already", "data": d}
             name = reg["data"].get("first_name", "")
             role = "Ogulitsa (Seller)" if reg["role"] == "seller" else "Ogula (Buyer)"
-            return f"Zikomo {name}, nambala yanu Ndiyolembetsedwa kale {role} ✅\n\n1 Pitirizani (Proceed)\n2 Lembetsani munthu wina (New person)" if d["lang"] == "ch" else f"Welcome back {name}! You're already registered as {reg['role'].title()} ✅\n\n1 Proceed\n2 Register someone else"
+            return f"Zikomo {name}, nambala yanu Ndiyolembetsedwa kale {role} ✅\n\n1 Pitirizani (Proceed)\n2 Lembetsani munthu wina (New person)\n\nSindikizani PROFILE kuti muwone mbiri yanu" if d["lang"] == "ch" else f"Welcome back {name}! You're already registered as {reg['role'].title()} ✅\n\n1 Proceed\n2 Register someone else\n\nType PROFILE to see your profile"
         sessions[to] = {"stage": "role", "data": d}
         return W["welcome"]
     if stage == "already":
@@ -138,7 +152,7 @@ def handle(to, text):
             if reg["role"] == "buyer":
                 sessions[to] = {"stage": "b_product", "data": d}; return W["product"]
             sessions[to] = {"stage": "repeat", "data": d}
-            return f"Zikomo {d.get('first_name','')}, Ndinu Ogulitsa ✅\nProfile yanu: {profile_link(to)}\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d.get('first_name','')}, you're a Seller ✅\nYour profile: {profile_link(to)}\n\n{repeat_menu(lang)}"
+            return f"Zikomo {d.get('first_name','')}, Ndinu Ogulitsa ✅\n\n{profile_text(to, reg, lang)}\n\n{repeat_menu(lang)}"
         sessions[to] = {"stage": "role", "data": d}; return W["welcome"]
     if stage == "role":
         if t == "1":
@@ -209,7 +223,7 @@ def handle(to, text):
         registered[to] = {"role": "seller", "data": d.copy()}; save_to_sheet({"type": "seller", **d})
         alert_owner(f"🔔 NEW SELLER PAID MKW {SELLER_FEE} ✅\nName: {d.get('first_name','')} {d.get('surname','')}\nBusiness: {d.get('business','')}\nPhone: {d.get('phone', to)}\nArea: {d.get('village','')}\nProduct: {d.get('product','')} - {d.get('price','')} - Qty: {d.get('qty_avail','')}\nAirtel: {d.get('fee_payer','')} - {digits}\nProfile: {profile_link(to)}")
         sessions[to] = {"stage": "repeat", "data": d}
-        return f"Zikomo {d['first_name']}, mwalembetsedwa ngati Ogulitsa✅\nKatundu: {d['product']} - {d.get('price','')} - Matumba {d.get('qty_avail','')}\nProfile yanu (auto-created): {profile_link(to)}\n\n{repeat_menu(lang)}" if lang == "ch" else f"Thanks {d['first_name']}, you're registered as a Seller ✅\nProduct: {d['product']} - {d.get('price','')} - {d.get('qty_avail','')} bags\nYour profile (auto-created): {profile_link(to)}\n\n{repeat_menu(lang)}"
+        return f"Zikomo {d['first_name']}, mwalembetsedwa ngati Ogulitsa✅\n\n{profile_text(to, {'role':'seller','data':d}, lang)}\n\n{repeat_menu(lang)}"
     if stage == "b_qty":
         d["qty"] = text.strip(); sessions[to] = {"stage": "b_soon", "data": d}; return W["soon"]
     if stage == "b_soon":
@@ -221,7 +235,7 @@ def handle(to, text):
         registered[to] = {"role": "buyer", "data": d.copy()}; save_to_sheet({"type": "buyer", **d})
         alert_owner(f"🔔 New Buyer Signup:\n{d.get('first_name','')} {d.get('surname','')}\nPhone: {d.get('phone', to)}\nVillage: {d.get('village','')}\nWants: {d.get('product','')} x{d.get('qty','')} = {d['total']}\nProfile: {profile_link(to)}")
         sessions[to] = {"stage": "o_confirm", "data": d}
-        return f"Zikomo {d['first_name']}, mwalembetsedwa ✅\n{d['product']} x{d['qty']}\nTotal: MKW {total:,}\nProfile yanu: {profile_link(to)}\n\nYankhani EYA kuti mupangenso order, kapena 2 Ngati Mwamaliza!" if lang == "ch" else f"Thanks {d['first_name']}, you're registered ✅\n\n{d['product']} x{d['qty']}\nTotal: MKW {total:,}\nYour profile: {profile_link(to)}\n\nReply EYA/YES to ORDER now, or 2 to end"
+        return f"Zikomo {d['first_name']}, mwalembetsedwa ✅\n{d['product']} x{d['qty']}\nTotal: MKW {total:,}\n\n{profile_text(to, {'role':'buyer','data':d}, lang)}\n\nYankhani EYA kuti mupangenso order, kapena 2 Ngati Mwamaliza!" if lang == "ch" else f"Thanks {d['first_name']}, you're registered ✅\n\n{d['product']} x{d['qty']}\nTotal: MKW {total:,}\n\n{profile_text(to, {'role':'buyer','data':d}, lang)}\n\nReply EYA/YES to ORDER now, or 2 to end"
     if stage == "o_confirm":
         if t in ["yes", "eya"]:
             sessions[to] = {"stage": "ask_location", "data": d}; return "Tumizani komwe Mukukhala" if lang == "ch" else "Order started! Send your LOCATION (or share location pin)."
@@ -234,7 +248,7 @@ def handle(to, text):
         save_to_sheet({"type": "order", "name": p["name"], "price": p["price"], "place": p["place"], "phone": d.get("phone", to), "location": text.strip(), "from": to, "extra": extra})
         alert_owner(f"🔔 New Order:\n{p['name']} - {p['price']}\nPhone: {d.get('phone', to)}\nLocation: {text.strip()}\nFrom: {to}\n{extra}")
         sessions[to] = {"stage": "repeat", "data": d}
-        return f"Done! Order received ✅\n\n{p['name']} x{d.get('qty','')}\nTotal: {d.get('total','')}\nPhone: {d.get('phone', to)}\nLocation: {text.strip()}\nProfile: {profile_link(to)}\n\nTikuyimbirani kuti Tilumikizane Zikomo!\n\n{repeat_menu(lang)}" if lang == "ch" else f"Done! Order received ✅\n\n{p['name']} x{d.get('qty','')}\nTotal: {d.get('total','')}\nPhone: {d.get('phone', to)}\nLocation: {text.strip()}\nProfile: {profile_link(to)}\n\nWe will call you to confirm. Zikomo!\n\n{repeat_menu(lang)}"
+        return f"Done! Order received ✅\n\n{p['name']} x{d.get('qty','')}\nTotal: {d.get('total','')}\nPhone: {d.get('phone', to)}\nLocation: {text.strip()}\n\nTikuyimbirani kuti Tilumikizane Zikomo!\n\n{repeat_menu(lang)}" if lang == "ch" else f"Done! Order received ✅\n\n{p['name']} x{d.get('qty','')}\nTotal: {d.get('total','')}\nPhone: {d.get('phone', to)}\nLocation: {text.strip()}\n\nWe will call you to confirm. Zikomo!\n\n{repeat_menu(lang)}"
     if stage == "repeat":
         if t == "1":
             sessions[to] = {"stage": "b_product", "data": d}; return "Kuti muguleso:\n\n" + product_list() + "\n\nYankhani nambala" if lang == "ch" else "Ordering again:\n\n" + product_list() + "\n\nReply with number"
@@ -271,7 +285,7 @@ def buyers():
 
 @app.route("/dashboard")
 def dashboard():
-    return page("Dashboard", f"<div class='card'><h1>{SHOP_NAME} Dashboard</h1><p><a href='/sellers'>Sellers</a> | <a href='/buyers'>Buyers</a></p><p class='muted'>Profiles auto-create on WhatsApp registration.</p></div>")
+    return page("Dashboard", f"<div class='card'><h1>{SHOP_NAME} Dashboard</h1><p><a href='/sellers'>Sellers</a> | <a href='/buyers'>Buyers</a></p><p class='muted'>Profiles auto-create on WhatsApp registration. Type PROFILE on WhatsApp to view inside chat.</p></div>")
 
 @app.route("/webhook", methods=["GET", "POST"])
 def webhook():
