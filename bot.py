@@ -52,23 +52,30 @@ def save_to_sheet(payload):
 
 def check_registered(phone):
     phone = re.sub(r"\D", "", phone or "")
-    if phone in registered:
-        return registered[phone]
+    variants = [phone]
+    if phone.startswith("265"):
+        variants.append("0" + phone[3:])
+        variants.append("+" + phone)
+    elif phone.startswith("0"):
+        variants.append("265" + phone[1:])
+    for v in variants:
+        if v in registered:
+            return registered[v]
     if not SHEET_URL:
         return None
-    try:
-        r = requests.get(SHEET_URL, params={"action": "check", "phone": phone}, timeout=10)
-        print(f"SHEET CHECK: {r.status_code} {r.text}", flush=True)
-        if r.status_code == 200:
-            data = r.json()
-            if data.get("found"):
-                reg = {"role": data.get("role", "buyer"), "data": data.get("data", {})}
-                registered[phone] = reg
-                return reg
-    except Exception as e:
-        print(f"SHEET CHECK ERROR: {e}", flush=True)
+    for v in variants:
+        try:
+            r = requests.get(SHEET_URL, params={"action": "check", "phone": v}, timeout=10)
+            print(f"SHEET CHECK {v}: {r.status_code} {r.text}", flush=True)
+            if r.status_code == 200:
+                data = r.json()
+                if data.get("found"):
+                    reg = {"role": data.get("role", "buyer"), "data": data.get("data", {})}
+                    registered[phone] = reg
+                    return reg
+        except Exception as e:
+            print(f"SHEET CHECK ERROR: {e}", flush=True)
     return None
-
 def get_all_from_sheet(action):
     if not SHEET_URL:
         return []
