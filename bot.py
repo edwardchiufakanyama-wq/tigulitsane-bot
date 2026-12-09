@@ -9,7 +9,9 @@ SHEET_URL = os.getenv("SHEET_URL")
 OWNER_NUMBER = os.getenv("OWNER_NUMBER", "").strip()
 SHOP_NAME = "Tigulane Mbewu"
 SELLER_FEE = 2500
-BOT_WHATSAPP = os.getenv("BOT_WHATSAPP", "265999000000").strip()  # <-- put YOUR bot number here, no + sign
+
+BASE_URL = os.getenv("BASE_URL", "https://tz2zm.onrender.com").rstrip("/")
+BOT_WHATSAPP = os.getenv("BOT_WHATSAPP", "265999000000").strip()
 WA_LINK = f"https://wa.me/{BOT_WHATSAPP}?text=HI"
 
 PRODUCTS = [
@@ -258,6 +260,7 @@ def handle(to, text):
 
 def page(title, body):
     return f"""<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{title}</title><style>body{{font-family:system-ui;background:#f6f7f9;margin:0;padding:16px}} .card{{background:#fff;max-width:640px;margin:12px auto;padding:20px;border-radius:16px;box-shadow:0 2px 10px #0001}} h1{{color:#137333}} .muted{{color:#666}} a{{color:#137333}} .wa{{display:block;background:#25D366;color:#fff!important;text-align:center;padding:16px;border-radius:12px;font-weight:bold;font-size:18px;text-decoration:none;margin:16px auto;max-width:640px}} </style></head><body>{body}<a class='wa' href='{WA_LINK}'>💬 Back to WhatsApp - Pitirizani Apa</a><p style='text-align:center' class='muted'>Tap above to order / register. Don't close WhatsApp.</p></body></html>"""
+
 @app.route("/profile/<phone>")
 def profile(phone):
     reg = check_registered(phone)
